@@ -4,7 +4,7 @@ export default {
     const url = new URL(request.url);
     const token = url.searchParams.get("token");
 
-    if (token !== env.SECRET_TOKEN) {
+    if (!token || !env.SECRET_TOKEN || token.trim() !== env.SECRET_TOKEN.trim()) {
       return new Response("Unauthorized", { status: 401 });
     }
 
