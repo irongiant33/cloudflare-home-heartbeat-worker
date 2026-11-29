@@ -1,8 +1,12 @@
 name = "cloudflare-home-heartbeat-worker"
 main = "index.js"
 compatibility_date = "2026-11-01"
-workers_dev = true
+workers_dev = false
 preview_urls = false
+
+[[routes]]
+pattern = "status.butterbeans.net"
+custom_domain = true
 
 [triggers]
 crons = ["*/2 * * * *"]
