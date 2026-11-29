@@ -8,9 +8,13 @@ preview_urls = false
 pattern = "status.butterbeans.net"
 custom_domain = true
 
-[triggers]
-crons = ["*/2 * * * *"]
-
 [[kv_namespaces]]
 binding = "HEARTBEAT_KV"
 id = "6b46e2e3bd0d436e9e10be7021ef24bb"
+
+[[previews.kv_namespaces]]
+binding = "HEARTBEAT_KV"
+id = "6b46e2e3bd0d436e9e10be7021ef24bb"
+
+[triggers]
+crons = ["*/2 * * * *"]
