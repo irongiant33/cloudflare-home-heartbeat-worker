@@ -8,6 +8,11 @@ export default {
       return Response.redirect(`${url.origin}/status`, 302);
     }
 
+    // Public Status Page (must run BEFORE the SECRET_TOKEN check)
+    if (url.pathname === "/status" && request.method === "GET") {
+      return renderStatusPage(env);
+    }
+
     // OPNsense Heartbeat Endpoint
     const token = url.searchParams.get("token");
     if (!token || !env.SECRET_TOKEN || token.trim() !== env.SECRET_TOKEN.trim()) {
@@ -172,7 +177,12 @@ async function renderStatusPage(env) {
     <ul>${recentList}</ul>
   </body></html>`;
 
-  return new Response(html, { headers: { "Content-Type": "text/html" } });
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html;charset=UTF-8",
+      "Cache-Control": "no-store"
+    }
+  });
 }
 
 async function sendAlert(webhookUrl, message) {
