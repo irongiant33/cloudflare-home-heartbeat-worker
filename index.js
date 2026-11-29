@@ -1,10 +1,11 @@
 export default {
   // 1. Handle OPNsense pings (/) and Status Page (/status)
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    if (url.pathname === "/status") {
-      return await renderStatusPage(env);
+    // Redirect root requests (without a check-in token) to /status
+    if (url.pathname === "/" && !url.searchParams.has("token")) {
+      return Response.redirect(`${url.origin}/status`, 302);
     }
 
     // OPNsense Heartbeat Endpoint
