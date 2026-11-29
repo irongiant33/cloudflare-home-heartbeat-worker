@@ -31,6 +31,12 @@ export default {
       await env.HEARTBEAT_KV.put("up_since", now.toString());
     }
 
+    // Capture WireGuard status from query param (?wg=UP or ?wg=DOWN)
+    const wgParam = (url.searchParams.get("wg") || "").toUpperCase();
+    if (wgParam === "UP" || wgParam === "DOWN") {
+      await env.HEARTBEAT_KV.put("wg_state", wgParam);
+    }
+
     await env.HEARTBEAT_KV.put("last_seen", now.toString());
     await env.HEARTBEAT_KV.put("state", "UP");
 
@@ -72,6 +78,7 @@ export default {
 
     if (now - lastSeen > timeoutMs && state !== "DOWN") {
       await env.HEARTBEAT_KV.put("state", "DOWN");
+      await env.HEARTBEAT_KV.put("wg_state", "DOWN");
 
       const outages = (await env.HEARTBEAT_KV.get("outages", "json")) || [];
       if (!outages.some(o => o.end === null)) {
@@ -120,6 +127,7 @@ function formatDuration(ms) {
 async function renderStatusPage(env) {
   const now = Date.now();
   const state = (await env.HEARTBEAT_KV.get("state")) || "UNKNOWN";
+  const wgState = (await env.HEARTBEAT_KV.get("wg_state")) || "UNKNOWN";
   const lastSeen = parseInt((await env.HEARTBEAT_KV.get("last_seen")) || now, 10);
   const monitoringSince = parseInt((await env.HEARTBEAT_KV.get("monitoring_since")) || lastSeen, 10);
   const upSince = parseInt((await env.HEARTBEAT_KV.get("up_since")) || lastSeen, 10);
@@ -133,7 +141,8 @@ async function renderStatusPage(env) {
 
   const agoSec = Math.max(0, Math.round((now - lastSeen) / 1000));
   const currentStreak = state === "UP" ? formatDuration(now - upSince) : "Offline";
-  const color = state === "UP" ? "#16a34a" : "#dc2626";
+  const wanColor = state === "UP" ? "#16a34a" : "#dc2626";
+  const wgColor = wgState === "UP" ? "#16a34a" : wgState === "DOWN" ? "#dc2626" : "#64748b";
 
   const recentList = outages
     .slice(-5)
@@ -150,8 +159,9 @@ async function renderStatusPage(env) {
   <title>Home WAN Uptime</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 580px; margin: 40px auto; padding: 0 20px; background: #0f172a; color: #f8fafc; }
-    .header { display: flex; align-items: center; justify-content: space-between; }
-    .badge { padding: 6px 16px; border-radius: 999px; font-weight: bold; background: ${color}; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .badges { display: flex; gap: 8px; }
+    .badge { padding: 6px 14px; border-radius: 999px; font-weight: bold; font-size: 0.85rem; }
     .meta { color: #94a3b8; font-size: 0.9rem; margin-top: 8px; }
     .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 24px 0; }
     @media (max-width: 480px) { .grid { grid-template-columns: repeat(2, 1fr); } }
@@ -162,7 +172,10 @@ async function renderStatusPage(env) {
   </style></head><body>
     <div class="header">
       <h2 style="margin:0;">Home WAN Status</h2>
-      <div class="badge">${state}</div>
+      <div class="badges">
+        <div class="badge" style="background:${wanColor};">WAN: ${state}</div>
+        <div class="badge" style="background:${wgColor};">WG: ${wgState}</div>
+      </div>
     </div>
     <div class="meta">
       Current Uptime: <strong>${currentStreak}</strong> &bull; Last check-in: ${agoSec}s ago
