@@ -5,7 +5,10 @@ export default {
     const token = url.searchParams.get("token");
 
     if (!token || !env.SECRET_TOKEN || token.trim() !== env.SECRET_TOKEN.trim()) {
-      return new Response("Unauthorized", { status: 401 });
+      return new Response(
+        `DEBUG: url_len=${token ? token.length : "null"} | env_type=${typeof env.SECRET_TOKEN} | env_len=${env.SECRET_TOKEN ? env.SECRET_TOKEN.length : "null"}`,
+        { status: 401 }
+      );
     }
 
     const now = Date.now();
