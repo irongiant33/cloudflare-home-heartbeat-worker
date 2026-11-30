@@ -20,25 +20,32 @@ export default {
     }
 
     const now = Date.now();
-    const prevState = await env.HEARTBEAT_KV.get("state");
-    const monitoringSince = await env.HEARTBEAT_KV.get("monitoring_since");
-    const upSince = await env.HEARTBEAT_KV.get("up_since");
+    const [prevState, prevWgState, monitoringSince, upSince] = await Promise.all([
+      env.HEARTBEAT_KV.get("state"),
+      env.HEARTBEAT_KV.get("wg_state"),
+      env.HEARTBEAT_KV.get("monitoring_since"),
+      env.HEARTBEAT_KV.get("up_since")
+    ]);
+
+    const writes = [env.HEARTBEAT_KV.put("last_seen", now.toString())];
 
     if (!monitoringSince) {
-      await env.HEARTBEAT_KV.put("monitoring_since", now.toString());
+      writes.push(env.HEARTBEAT_KV.put("monitoring_since", now.toString()));
     }
     if (!upSince || prevState === "DOWN") {
-      await env.HEARTBEAT_KV.put("up_since", now.toString());
+      writes.push(env.HEARTBEAT_KV.put("up_since", now.toString()));
+    }
+    if (prevState !== "UP") {
+      writes.push(env.HEARTBEAT_KV.put("state", "UP"));
     }
 
-    // Capture WireGuard status from query param (?wg=UP or ?wg=DOWN)
+    // Only write WireGuard state if it changed
     const wgParam = (url.searchParams.get("wg") || "").toUpperCase();
-    if (wgParam === "UP" || wgParam === "DOWN") {
-      await env.HEARTBEAT_KV.put("wg_state", wgParam);
+    if ((wgParam === "UP" || wgParam === "DOWN") && wgParam !== prevWgState) {
+      writes.push(env.HEARTBEAT_KV.put("wg_state", wgParam));
     }
 
-    await env.HEARTBEAT_KV.put("last_seen", now.toString());
-    await env.HEARTBEAT_KV.put("state", "UP");
+    await Promise.all(writes);
 
     // If recovering from DOWN, close the open outage record
     if (prevState === "DOWN") {
@@ -77,8 +84,10 @@ export default {
     const timeoutMs = 5 * 60 * 1000; // 5 minutes threshold
 
     if (now - lastSeen > timeoutMs && state !== "DOWN") {
-      await env.HEARTBEAT_KV.put("state", "DOWN");
-      await env.HEARTBEAT_KV.put("wg_state", "DOWN");
+      await Promise.all([
+        env.HEARTBEAT_KV.put("state", "DOWN"),
+        env.HEARTBEAT_KV.put("wg_state", "DOWN")
+      ]);
 
       const outages = (await env.HEARTBEAT_KV.get("outages", "json")) || [];
       if (!outages.some(o => o.end === null)) {
@@ -126,12 +135,22 @@ function formatDuration(ms) {
 
 async function renderStatusPage(env) {
   const now = Date.now();
-  const state = (await env.HEARTBEAT_KV.get("state")) || "UNKNOWN";
-  const wgState = (await env.HEARTBEAT_KV.get("wg_state")) || "UNKNOWN";
-  const lastSeen = parseInt((await env.HEARTBEAT_KV.get("last_seen")) || now, 10);
-  const monitoringSince = parseInt((await env.HEARTBEAT_KV.get("monitoring_since")) || lastSeen, 10);
-  const upSince = parseInt((await env.HEARTBEAT_KV.get("up_since")) || lastSeen, 10);
-  const outages = (await env.HEARTBEAT_KV.get("outages", "json")) || [];
+  const [stateRaw, wgStateRaw, lastSeenRaw, monitoringSinceRaw, upSinceRaw, outagesRaw] =
+    await Promise.all([
+      env.HEARTBEAT_KV.get("state"),
+      env.HEARTBEAT_KV.get("wg_state"),
+      env.HEARTBEAT_KV.get("last_seen"),
+      env.HEARTBEAT_KV.get("monitoring_since"),
+      env.HEARTBEAT_KV.get("up_since"),
+      env.HEARTBEAT_KV.get("outages", "json")
+    ]);
+
+  const state = stateRaw || "UNKNOWN";
+  const wgState = wgStateRaw || "UNKNOWN";
+  const lastSeen = parseInt(lastSeenRaw || now, 10);
+  const monitoringSince = parseInt(monitoringSinceRaw || lastSeen, 10);
+  const upSince = parseInt(upSinceRaw || lastSeen, 10);
+  const outages = outagesRaw || [];
 
   const dayMs = 24 * 60 * 60 * 1000;
   const up24h = calcUptime(outages, monitoringSince, dayMs, now);
